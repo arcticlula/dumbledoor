@@ -6,6 +6,9 @@ dumbledoor/~*.lck
 dumbledoor/*.kicad_prl
 dumbledoor/fp-info-cache
 
+# Scope captures for the Hackaday page
+dumbledoor/hackaday/
+
 # Tools
 tools/node_modules/
 tools/sim/.sim-state-*.json

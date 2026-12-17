@@ -33,7 +33,7 @@ Each phone has its own key and signs every command with it, so the secret never 
 |---|---|
 | [`app/`](app/) | the phone app: a web app the device serves at home, and that can be hosted online ([README](app/README.md)) |
 | [`firmware/`](firmware/) | ESP-IDF firmware for the ESP32-S2 ([README](firmware/README.md)) |
-| [`dumbledoor/`](dumbledoor/) | the KiCad schematic |
+| [`dumbledoor/`](dumbledoor/) | the KiCad schematic. There's no PCB layout: the board is hand-wired on perfboard |
 | [`docs/hardware.md`](docs/hardware.md) | the intercom, the circuit, measured signals, pins, and what to double-check |
 | [`docs/protocol.md`](docs/protocol.md) | how the app and the device talk, and how commands are signed |
 | [`docs/remote-access.md`](docs/remote-access.md) | setting up the broker, the online app and push notifications |
@@ -43,7 +43,7 @@ Each phone has its own key and signs every command with it, so the secret never 
 
 ## Getting started
 
-1. Set the GPIOs to match the board and flash the firmware: [firmware/README.md](firmware/README.md).
+1. Wire the board as in [firmware/README.md](firmware/README.md), or change the GPIOs there to match yours, and flash the firmware.
 2. Join the **Dumbledoor Setup** Wi-Fi with a phone and choose the home network.
 3. Back on the home Wi-Fi, open `http://dumbledoor.local`, pair the phone (it becomes the admin), and add it to the home screen.
 4. Optionally, set up remote access and ring notifications: [docs/remote-access.md](docs/remote-access.md).
@@ -52,4 +52,11 @@ To try the app without the hardware, run `node tools/sim/sim.mjs` and open `http
 
 ## Status
 
-The firmware builds (ESP-IDF 5.4.1, no warnings) and the app passes its tests against the simulator, at home and through a public broker. It hasn't run on the real board yet: see [PLAN.md](PLAN.md) → Next steps.
+The firmware runs on the real board, wired to the intercom: it sees the lobby calls and opens the door from the app. The lobby call input, the door release and the debug LEDs are connected. The monitor's call line, the audio-channel button, the front-door bell and the audio aren't yet.
+
+Known problems:
+
+- **Opening right after a ring.** While the monitor is on after a call, opening the door from the app or with auto-open fails most of the time. The firmware sends the same pulse either way, so the likely cause is the voltage level on terminal 9 during a call. It still has to be measured.
+- **Long presses in the lobby code** aren't read reliably. The press thresholds need calibrating on the real panel.
+
+Remote access has only been tested with the simulator and a public broker. What comes next is in [PLAN.md](PLAN.md#next-steps).
