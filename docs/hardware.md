@@ -19,7 +19,7 @@ From the labels on the wall next to the monitor:
 | 7 | green | call from the lobby panel. This apartment's own wire: the panel's button connects it to the power supply's call-tone generator while it's pressed. |
 | 8 | purple | audio, lobby → apartment, shared |
 | 9 | blue | audio, apartment → lobby, shared by every apartment. It also carries the monitors' commands as DC levels: the monitor's audio and door buttons work by loading this line. |
-| 20 | yellow | call from the apartment's own doorbell, on the landing. In BPT's diagrams the landing button connects it to the power supply's second call-tone generator, so expect a tone like terminal 7's, not a DC level. |
+| 20 | yellow | call from the apartment's own doorbell, on the landing. In BPT's diagrams the landing button connects it to the power supply's second call-tone generator, and it carries a tone like terminal 7's: ~1.2 kHz, up to ~8 V. |
 
 ### What BPT's manuals add
 
@@ -69,7 +69,7 @@ The net labels (`lobby_button_pin`, `bell_pin`, …) are what the firmware's men
 2. **Monitor call out.** R8 (2.2 kΩ) pulls `7_out` up to terminal 6 (12.5 V), and D2 (1N4742A, 12 V Zener) clamps it. Q3 (IRLZ24) pulls it to GND while `bell_pin` is high. R7 (10 kΩ) keeps Q3 off until the ESP32 drives the pin. So `bell_pin` high means the line is at 0 V, its idle level, and `bell_pin` low means the line is at ~12 V. **Don't build it this way:** it can't drive the monitor, and it holds the line at 12 V while the board is off. See [Ringing the monitor from the board](#ringing-the-monitor-from-the-board-proposed).
 3. **Door and audio-channel "buttons".** Q2 (AO3400A, gate `unlock_pin`) pulls terminal 9 to GND through R2; Q1 (AO3400A, gate `talk_pin`) through R1. These do what the monitor's two buttons do. **R1 and R2 have no values in the schematic yet**: they're the values found with the trimmer pot. R3 and R4 (100 kΩ) keep both MOSFETs off while the ESP32 boots.
 4. **Audio into the panel.** `audio_out_pin` → R11 (100 Ω) → C1 (47 µF) → R12 (330 Ω) → terminal 9. It's meant for the ESP32-S2's DAC (GPIO17 or GPIO18). The firmware doesn't use it yet. **Don't build it this way:** line 9 is shared by the whole building. See [Audio into the lobby panel](#audio-into-the-lobby-panel-not-built).
-5. **Front door call in.** Terminal 20 → R9 (2.2 kΩ) / R10 (3.3 kΩ) divider → `front_door_button_pin`. That's 0.6 × the line's voltage, high while the doorbell is pressed. Terminal 20 probably carries a tone instead, which the divider can't take (see "Worth checking" 3).
+5. **Front door call in.** Terminal 20 → R9 (2.2 kΩ) / R10 (3.3 kΩ) divider → `front_door_button_pin`. That's 0.6 × the line's voltage, high while the doorbell is pressed. Terminal 20 carries an ~8 V tone, which the divider can't take (see "Worth checking" 3).
 
 Everything shares the intercom's ground (terminal 5): the TLP627 shifts the call's levels but doesn't isolate the grounds.
 
@@ -82,7 +82,26 @@ mv docs/images/dumbledoor.svg docs/images/schematic.svg
 
 ## Signals
 
-Scope captures from 19 Sep 2025. Hantek DSO5102P, 40 px per division; the frequencies were measured from the pixels. Which probe was on which line is my reading of the captures; correct it if it's wrong.
+### Terminal by terminal (August 2025)
+
+The first captures, one terminal at a time. The lulalab.pt [build log](https://lulalab.pt/#/logs) has them as zoomable traces.
+
+| Capture | What it shows |
+|---|---|
+| ![](images/pin7-call.jpeg) | **Terminal 7**, 4 ms/div, 5 V/div: the start of a lobby call. A square wave from ~2 V to ~13 V at first, settling at ~10–11 V. |
+| ![](images/pin7-call-cursors.jpeg) | **Terminal 7**, 400 µs/div, 5 V/div: the call tone up close. The cursors give a 1.68 ms period (595 Hz); measured over several cycles it's ~1.74 ms, about 575 Hz. |
+| ![](images/pin9-idle.jpeg) | **Terminal 9** at rest: **12.8 V** DC. |
+| ![](images/pin9-talk.jpeg) | **Terminal 9** with the monitor turned on: **7.2 V** DC. |
+| ![](images/pin9-unlock.jpeg) | **Terminal 9** with the monitor's door button pressed: **2.8 V** DC. |
+| ![](images/pin9-voice-ac.jpeg) | **Terminal 9**, AC coupled, 200 mV/div: talking moderately loud into the handset. ~0.7 V peak to peak, on top of the 7.2 V. |
+| ![](images/pin20-doorbell.jpeg) | **Terminal 20**, 400 µs/div, 2 V/div: the landing doorbell. A square wave from ~1 V to ~8 V, with a 0.82 ms period: **about 1.2 kHz**, twice the lobby call's. |
+| ![](images/pin20-doorbell-first.jpeg) | **Terminal 20**, 8 ms/div: the start of the same doorbell tone, the first time it was captured. |
+
+None of these show terminal 9 during a lobby call, which is when the door often fails to open ([PLAN.md](../PLAN.md#next-steps), step 3).
+
+### The call and the optocoupler (19 September 2025)
+
+Hantek DSO5102P, 40 px per division; the frequencies were measured from the pixels. Which probe was on which line is my reading of the captures; correct it if it's wrong.
 
 | Capture | What it shows |
 |---|---|
@@ -126,7 +145,7 @@ On the ESP32-S2, avoid GPIO 0, 45 and 46 for the intercom lines (strapping pins;
 
 1. **Once terminal 7 is cut, the monitor can't ring while Dumbledoor is off.** A dead board, a crash loop or a power cut would silence it. The firmware has watchdogs and keeps working without Wi-Fi, but the line needs a hardware fallback: the relay in [Ringing the monitor from the board](#ringing-the-monitor-from-the-board-proposed) reconnects the panel to the monitor whenever the board isn't driving it. Not an issue today, while terminal 7 isn't cut.
 2. **The TLP627's LED reverse voltage.** With C2 in series, the LED sees the negative half of the AC-coupled tone. R5 (10 kΩ) is the only path for that half, against R13 (1 kΩ) for the other, so C2 shifts the waveform down: a simulation of the stage gives about −8 V across the LED for a 10 V tone, −10 V for 12 V and −12 V for 14 V. The TLP627's LED is rated for 5 V reverse. Until the 14 Sep 2025 revision the input was DC-coupled through a series diode (D1), which kept reverse voltage off the LED; the AC-coupled input from 25 Sep has nothing doing that. A 1N4148 across the LED (anti-parallel: its cathode on the LED's anode, pin 1) holds the reverse voltage at ~0.65 V, and raises the LED's current from ~1 mA to ~6 mA.
-3. **The front-door divider's headroom.** 0.6 × the line means anything above ~5.5 V on terminal 20 puts more than 3.3 V on the GPIO (the S2's absolute maximum is 3.6 V). BPT's diagrams feed terminal 20 from the second call-tone generator, so a tone like terminal 7's (~10–14 V) is likely, which would put 6–8 V on the pin. Measure it before connecting anything, and plan a second TLP627 stage like the lobby's (with its 1N4148).
+3. **The front-door divider's headroom.** 0.6 × the line means anything above ~5.5 V on terminal 20 puts more than 3.3 V on the GPIO (the S2's absolute maximum is 3.6 V). The doorbell is a ~1.2 kHz tone that reaches ~8 V (see [Signals](#signals)), which would put ~4.9 V on the pin. Don't connect it through the divider: it needs a second TLP627 stage like the lobby's (with its 1N4148).
 4. **`7_out` when the ESP32 isn't driving it.** With Q3 and R8, R7 holds Q3 off, so `7_out` sits at ~12 V DC while the ESP32 boots, and for as long as it's off or crashed. That's the line's active level, held indefinitely. The proposal below idles at 0 V instead.
 5. **Power.** How the board is powered (USB, or terminal 6 through a regulator) isn't in the schematic yet. Anything connected to terminal 6 needs a fuse: it feeds every apartment, and a short there would trip the power supply's thermal cut-out for the whole building.
 6. **Probing.** The scope's ground clip is connected to earth. Keep it on terminal 5: on any other terminal it shorts that line to earth.
@@ -174,12 +193,12 @@ R11, C1 and R12 connect the DAC to line 9, which every apartment shares. As draw
 - While the DAC drives the pin (playing, or held at mid-scale), line 9 sees ~430 Ω plus the DAC's own output resistance to GND at audio frequencies. Every apartment's voice to the lobby passes along line 9, so this would weaken it.
 - While the ESP32 is off, the pin's protection diodes clip line 9's audio at about ±0.5 V, through the same 430 Ω.
 - Line 9 carries the commands as DC levels. Every change (any apartment's door button, a handset picked up) pushes a current pulse through C1 (47 µF, τ ≈ 20 ms) into the GPIO. A 6 V step gives ~14 mA through the pin's protection diode, and loads the line for those milliseconds while the power supply reads the command. Turning the DAC on (0 → 1.65 V) sends a similar pulse into the line.
-- C1 is presumably an electrolytic. Which way round it goes depends on line 9's DC level, which isn't measured yet, and which falls when a button loads the line.
+- C1 is presumably an electrolytic. Which way round it goes depends on line 9's DC level, which is 12.8 V at rest and falls when a button loads the line (7.2 V with the monitor on, 2.8 V for the door).
 - A handset microphone's level is probably far below the DAC's 3.3 V p-p, and turning an 8-bit DAC down costs resolution.
 
 It's in [Later](../PLAN.md#later), and the lock's buzz already tells the visitor that the code worked. If it's wanted:
 
-1. Measure line 9: the DC level at rest, during a call with the handset picked up, and with the door button pressed; and the size of your voice on it while you talk into the handset.
+1. Measure line 9 during a call with the handset picked up. The rest is measured (see [Signals](#signals)): 12.8 V at rest, 7.2 V with the monitor on, 2.8 V with the door button pressed, and ~0.7 V peak to peak for a voice in the handset.
 2. Build it so line 9 sees nothing while it isn't playing:
 
 ```

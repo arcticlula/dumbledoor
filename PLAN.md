@@ -39,7 +39,7 @@ See [docs/hardware.md](docs/hardware.md). In short:
 - BPT System 200 monitor on a VKP/203 BB bracket; a LOLIN S2 Mini on a perfboard.
 - In the schematic, terminal 7 (lobby call) runs through the board: TLP627 in, IRLZ24 out. The IRLZ24 output is to be replaced by a fail-safe relay and a push-pull driver (proposed, after measurements).
 - Door and audio-channel buttons are AO3400As loading terminal 9 through R2 and R1.
-- Front-door bell on terminal 20 through a divider, which a tone (likely) would overload.
+- Front-door bell on terminal 20 through a divider, which its ~8 V tone would overload.
 - A DAC path into terminal 9 for audio later, not to be built as drawn: line 9 is shared by the whole building.
 - **Wired today:** the lobby input (GPIO1), the door (GPIO13) and the debug LEDs. The bell, audio channel, front door and audio out aren't connected, so terminal 7 still runs straight to the monitor.
 
@@ -47,14 +47,14 @@ See [docs/hardware.md](docs/hardware.md). In short:
 
 1. **The ADC thresholds:** do the lobby input's readings cross 1000 and 3000 (of 4095) during a press? `idf.py monitor` logs the range at rest and for every press.
 2. **R1 and R2** (the audio-channel and door resistors on terminal 9) have no values in the schematic.
-3. **Terminal 20** (before connecting it): BPT's diagrams feed it from the second call-tone generator through the landing button, so probably a tone of ~10–14 V. The divider is only safe up to ~5.5 V (see hardware.md, "Worth checking"). Measure it.
+3. ~~**Terminal 20**~~ Measured in August 2025: a ~1.2 kHz tone that reaches ~8 V. The divider is only safe up to ~5.5 V, so it needs a second TLP627 stage (see hardware.md, "Worth checking").
 4. **The door button:** does the system take it any time, or only with the audio channel open? The old sketches opened with the door output alone, so probably any time.
 5. **Power:** USB, or terminal 6 through a regulator?
 6. **The 6.1 kHz signal** from the August 2025 video: which line was it?
 7. **The monitor's call current** on terminal 7 during a call. BPT's specs suggest tens of mA. It sizes the bell driver.
 8. **The call tone** over a long press: one frequency (~570 Hz), or two alternating?
 9. **The panel with the monitor disconnected:** does it still send the tone, and does the camera come on? If not, the bell relay needs a dummy load.
-10. **Line 9's levels:** DC at rest, with the handset picked up and with the door button pressed, and the size of speech on it. Needed for any audio.
+10. **Line 9's level during a call.** Measured in August 2025 outside a call: 12.8 V at rest, 7.2 V with the monitor on, 2.8 V with the door button pressed, ~0.7 V peak to peak of speech. The level during a call is needed for the door problem (Next steps 3) and for any audio.
 11. ~~**Message timing on the broker**~~ Done 2026-10-20: with the code on, lobby presses only go out once they stop, as one outcome. What's left is when each outcome happens, and ntfy's push at the first press (once per 30 s), which together give a sequence's total length but not its pattern.
 
 ## Next steps
@@ -80,7 +80,7 @@ See [docs/hardware.md](docs/hardware.md). In short:
 9. **The rest of the circuit, when it's connected:**
    - Now: a 1N4148 across the TLP627's LED. Without it the LED sees ~10 V reverse on every call (rated 5 V).
    - The bell, for silent code entry: measurements 1–4 in [docs/hardware.md](docs/hardware.md#ringing-the-monitor-from-the-board-proposed), then the relay and driver in place of Q3/R7/R8/D2, then the firmware (relay, LEDC tone, silent code entry, task watchdog).
-   - `talk_pin`, and the front door through a second TLP627 stage after measuring terminal 20.
+   - `talk_pin`, and the front door through a second TLP627 stage.
    - `audio_out_pin`: only after measuring line 9, and only the switched version in hardware.md.
 
 ## Later
